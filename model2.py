@@ -47,7 +47,7 @@ def get_user_input():
     
     while True:
         try:
-            months_ahead = int(input("How many months ahead to forecast? (1-24): "))
+            months_ahead = int(input("How many months ahead do you want to forecast? (1-24): "))
             if 1 <= months_ahead <= 24:
                 break
             print("Please enter between 1 and 24 months")
@@ -64,12 +64,10 @@ def train_prophet_model(data, region, crop):
         if len(filtered_data) < 10:
             raise ValueError(f"Insufficient data for {region} - {crop}. Need at least 10 data points.")
         
-        # Prepare data for Prophet
         ts_data = filtered_data[['date', 'total_cost']].copy()
         ts_data.columns = ['ds', 'y']
         ts_data = ts_data.sort_values('ds')
         
-        # Create and fit model with enhanced configuration
         model = Prophet(
             yearly_seasonality=True,
             weekly_seasonality=False,
@@ -79,8 +77,7 @@ def train_prophet_model(data, region, crop):
             holidays_prior_scale=10.0,
             seasonality_mode='multiplicative'
         )
-        
-        # Add custom seasonality
+    
         model.add_seasonality(name='quarterly', period=91.25, fourier_order=5)
         model.add_seasonality(name='biannual', period=182.5, fourier_order=3)
         
@@ -97,7 +94,6 @@ def make_predictions(model, months_ahead):
         future = model.make_future_dataframe(periods=months_ahead, freq='M')
         forecast = model.predict(future)
         
-        # Get only future predictions
         last_historical_date = forecast['ds'].max() - timedelta(days=30*months_ahead)
         future_forecast = forecast[forecast['ds'] > last_historical_date]
         
@@ -121,7 +117,6 @@ def display_results(forecast, region, crop, months_ahead):
         
         print(f"{date_str}: UGX {prediction:,.0f} (range: UGX {lower:,.0f} - UGX {upper:,.0f})")
     
-    # Summary statistics
     avg_cost = forecast['yhat'].mean()
     min_cost = forecast['yhat'].min()
     max_cost = forecast['yhat'].max()
@@ -137,8 +132,7 @@ def display_results(forecast, region, crop, months_ahead):
     print(f"Consider purchasing in {min_date} for lowest costs")
     print(f"Avoid purchasing in {max_date} - highest predicted costs")
     print(f"Budget range: UGX {min_cost:,.0f} - UGX {max_cost:,.0f}")
-    
-    # Additional insights
+
     cost_range = max_cost - min_cost
     if cost_range > avg_cost * 0.2:
         print(f"\n📊 SIGNIFICANT COST VARIATION DETECTED:")
@@ -155,7 +149,7 @@ def create_forecast_plot(model, forecast, region, crop):
         plt.ylabel('Total Input Cost (UGX)', fontsize=12)
         plt.grid(True, alpha=0.3)
         
-        # Add annotations for min and max points
+
         min_idx = forecast['yhat'].idxmin()
         max_idx = forecast['yhat'].idxmax()
         
@@ -189,7 +183,7 @@ def create_forecast_plot(model, forecast, region, crop):
 def main():
     """Main function to run the forecasting system"""
     try:
-        # Check if data file exists
+        
         data_path = Path("pivot_input_prices_wide.csv")
         if not data_path.exists():
             print("❌ ERROR: Data file 'pivot_input_prices_wide.csv' not found!")
@@ -203,7 +197,7 @@ def main():
         
         print(f"✅ Successfully loaded {len(data)} records")
         
-        # Get user input
+
         region, crop, months_ahead = get_user_input()
         
         print(f"\n🚀 Training Prophet model for {region} - {crop}...")
@@ -213,20 +207,18 @@ def main():
         
         print(f"✅ Model trained on {len(historical_data)} historical data points")
         
-        # Make predictions
         print(f"📈 Generating {months_ahead}-month forecast...")
         forecast = make_predictions(model, months_ahead)
         if forecast is None:
             return
         
-        # Display results
+    
         display_results(forecast, region, crop, months_ahead)
         
-        # Create visualization
         print(f"\n🎨 Creating forecast visualization...")
         create_forecast_plot(model, forecast, region, crop)
         
-        # Save results
+
         results_filename = f"forecast_results_{region}_{crop}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
         forecast[['ds', 'yhat', 'yhat_lower', 'yhat_upper']].to_csv(results_filename, index=False)
         print(f"💾 Detailed results saved as: {results_filename}")
